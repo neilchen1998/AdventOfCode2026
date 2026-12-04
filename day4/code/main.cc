@@ -33,6 +33,17 @@
         }                                                                                                                                            \
     } while (false)
 
+std::string JoinLines(const std::vector<std::string>& lines)
+{
+    std::string out;
+    for (const std::string& line : lines)
+    {
+        out += line;
+        out.push_back('\n');
+    }
+    return out;
+}
+
 size_t FindShortestPeriod(const std::string& str)
 {
     size_t len = str.length();
@@ -107,10 +118,20 @@ std::uint64_t SolvePartOne(std::istream& input)
     return ret;
 }
 
-// std::uint64_t SolvePartTwo(std::istream& input)
-// {
-//     std::uint64_t ret = 0;
-// }
+std::uint64_t SolvePartTwo(std::istream& input)
+{
+    std::string target;
+
+    std::string line;
+    while (std::getline(input, line))
+    {
+        line.erase(std::remove(line.begin(), line.end(), '\0'), line.end()); // removes the null terminator at the end
+
+        target += line;
+    }
+
+    return FindShortestPeriod(target);
+}
 
 int main()
 {
@@ -139,6 +160,17 @@ int main()
 
     file.clear();  // clears EOF state
     file.seekg(0); // returns to start of file
+
+    {
+        std::vector<std::string> testInputs {"rro??", "?g",    "?g???",    "??r?????", "??g?", "??",    "yy?v?o",
+                                             "???v",  "b?g??", "?y??v?or", "????r?o",  "??",   "?????", "?r??v?r"};
+
+        std::istringstream testCase(JoinLines(testInputs));
+
+        TEST_EQ(SolvePartTwo(testCase), 16, "Part Two Test case #{}", 1);
+
+        fmt::println("Ans two: {}", SolvePartTwo(file));
+    }
 
     return 0;
 }
