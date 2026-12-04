@@ -1,9 +1,15 @@
 CXX = clang++
-CXXFLAGS = -std=c++20 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined
+AR = ar
+CXXFLAGS = -std=c++20 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -I.
 
 # fmt
 FMT_PREFIX = $(shell brew --prefix fmt)
 FMT_FLAGS = -I$(FMT_PREFIX)/include -L$(FMT_PREFIX)/lib -lfmt
+
+# common
+COMMON_SRCS = $(wildcard common/*.cc common/*/*.cc)
+COMMON_OBJS = $(patsubst common/%.cc,playground/build/common/%.o,$(COMMON_SRCS))
+COMMON_LIB  = playground/build/libcommon.a
 
 target ?=
 BUILD_DIR = playground/build/$(target)
@@ -11,12 +17,20 @@ APP = $(BUILD_DIR)/app
 
 .PHONY: build run clean
 
-build:
+$(COMMON_LIB): $(COMMON_OBJS)
+	@mkdir -p $(dir $@)
+	@$(AR) rcs $@ $^
+
+playground/build/common/%.o: common/%.cc
+	@mkdir -p $(dir $@)
+	@$(CXX) $(CXXFLAGS) $(FMT_FLAGS) -c $< -o $@
+
+build: $(COMMON_LIB)
 ifeq ($(strip $(target)),)
 	$(error Usage: make -f playground/makefile build target=<dir>)
 endif
 	@mkdir -p $(BUILD_DIR)
-	@$(CXX) $(CXXFLAGS) $(FMT_FLAGS) $(target)/code/main.cc -o $(APP)
+	@$(CXX) $(CXXFLAGS) $(FMT_FLAGS) $(target)/code/main.cc $(COMMON_LIB) -o $(APP)
 
 run: build
 	./$(APP)
