@@ -2,6 +2,10 @@ CXX = clang++
 AR = ar
 CXXFLAGS = -std=c++20 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -I.
 
+# Eigen
+EIGEN_PREFIX = $(shell brew --prefix eigen)
+EIGEN_FLAGS = -I$(EIGEN_PREFIX)/include/eigen3
+
 # fmt
 FMT_PREFIX = $(shell brew --prefix fmt)
 FMT_FLAGS = -I$(FMT_PREFIX)/include -L$(FMT_PREFIX)/lib -lfmt
@@ -23,14 +27,14 @@ $(COMMON_LIB): $(COMMON_OBJS)
 
 playground/build/common/%.o: common/%.cc
 	@mkdir -p $(dir $@)
-	@$(CXX) $(CXXFLAGS) $(FMT_FLAGS) -c $< -o $@
+	@$(CXX) $(CXXFLAGS) $(FMT_FLAGS) $(EIGEN_FLAGS) -c $< -o $@
 
 build: $(COMMON_LIB)
 ifeq ($(strip $(target)),)
 	$(error Usage: make -f playground/makefile build target=<dir>)
 endif
 	@mkdir -p $(BUILD_DIR)
-	@$(CXX) $(CXXFLAGS) $(FMT_FLAGS) $(target)/code/main.cc $(COMMON_LIB) -o $(APP)
+	@$(CXX) $(CXXFLAGS) $(EIGEN_FLAGS) $(FMT_FLAGS) $(target)/code/main.cc $(COMMON_LIB) -o $(APP)
 
 run: build
 	./$(APP)
