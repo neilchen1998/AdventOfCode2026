@@ -12,6 +12,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <queue>
@@ -166,24 +167,161 @@ std::vector<InstructionSet> GetInstructions(std::istream& input)
     return ret;
 }
 
+struct Description
+{
+    const InstructionSet* instruction = nullptr;
+    size_t unresolvedUpstreamCnt = std::numeric_limits<std::size_t>::max();
+    bool visited = false;
+};
+
+struct Node
+{
+    ///@brief The IDs of descriptions that define this node
+    std::vector<size_t> descriptions;
+
+    ///@brief The IDs of nodes that are dependent on this node
+    std::vector<size_t> downstreams;
+
+    ///@brief An optional member of Point if solved
+    std::optional<Point> pt = std::nullopt;
+};
+
 Point SolvePartOne(std::istream& input)
 {
+    constexpr std::string TARGET {"SHOVEL"};
     std::vector<InstructionSet> instructions = GetInstructions(input);
 
     // We need to use fmt::join since we are using std::views::take() to slice up std::vector<InstructionSet>
-    // fmt::println("Print first five instructions: \n{}", fmt::join(instructions | std::views::transform(format_instruction) | std::views::take(5), "\n"));
-    //
-    //
-    std::unordered_map<std::string, Point> pts;
-    for (const auto& instruction : instructions)
+    // fmt::println("Print first five instructions: \n{}", fmt::join(instructions | std::views::transform(format_instruction) | std::views::take(5),
+    // "\n"));
+
+    // Process all the instructions to generate a graph and a vector of descriptions
+    std::unordered_map<std::string, Node> graph;
+    std::vector<Description> descriptions;
+
+    for (const auto& instr : instructions)
     {
-        if (const auto* pval = std::get_if<PointInstruction>(&instruction))
+        std::visit(
+            [&](const auto& arg) {
+                // Insert the node name to the graph
+                auto [it, inserted] = graph.try_emplace(arg.node);
+                if (!inserted)
+                {
+                    return;
+                }
+
+                const size_t idx = descriptions.size();
+                it->second.descriptions.push_back(idx);
+                descriptions.emplace_back(&instr);
+            },
+            instr);
+    }
+
+    // Gather all upstream nodes that can help us find the target
+    std::unordered_set<std::string> upstreamNodes;
+    std::queue<std::string> q;
+    q.emplace(TARGET); // q.push(TARGET) does NOT work since TARGET is of type std::string_view
+
+    while (!q.empty())
+    {
+        std::string cur = std::move(q.front());
+        q.pop();
+
+        if (auto p = upstreamNodes.insert(cur); p.second != true)
         {
-            pts[pval->node] = Point {pval->x, pval->y};
+            continue;
+        }
+
+        // Make sure the node is present in the graph
+        const auto it = graph.find(cur);
+        if (it == graph.end())
+        {
+            throw std::runtime_error("Undefined location: " + cur);
+        }
+
+        // Process all the descriptions that this node carries
+        // add the nodes that mentions the current node to the queue
+        for (const size_t idx : it->second.descriptions)
+        {
+            // clang-format off
+            std::visit(
+            [&](auto&& instr)
+            {
+                using T = std::decay_t<decltype(instr)>;
+
+                // We only care about RelativeInstruction & BetweenInstruction
+                // since PointInstruction is trivial
+                if constexpr (std::is_same_v<T, RelativeInstruction>)
+                {
+                    q.push(instr.ref);
+                }
+                else if constexpr (std::is_same_v<T, BetweenInstruction>)
+                {
+                    q.push(instr.ref1);
+                    q.push(instr.ref2);
+                }
+            }, *descriptions[idx].instruction);
+            // clang-format on
         }
     }
 
-    return Point {0, 0};
+    // Build the relationship map from all the upstream nodes
+    for (const std::string& node : upstreamNodes)
+    {
+        for (const size_t idx : graph.at(node).descriptions)
+        {
+            auto add_dependency = [&](const std::string& dep) mutable {
+                ++descriptions[idx].unresolvedUpstreamCnt;
+
+                graph.at(dep).downstreams.push_back(idx);
+            };
+
+            // clang-format off
+            std::visit(
+            [&](auto&& instr)
+            {
+                using T = std::decay_t<decltype(instr)>;
+
+                // We only care about RelativeInstruction & BetweenInstruction
+                // since PointInstruction is trivial
+                if constexpr (std::is_same_v<T, RelativeInstruction>)
+                {
+                    add_dependency(instr.ref);
+                }
+                else if constexpr (std::is_same_v<T, BetweenInstruction>)
+                {
+                    add_dependency(instr.ref1);
+                    add_dependency(instr.ref2);
+                }
+            }, *descriptions[idx].instruction);
+            // clang-format on
+        }
+    }
+
+    // Topological sort (Kahn's algorithm)
+    // Use a queue to store the IDs of nodes to visit
+    // Explore nodes without no resolved upstream nodes
+    std::queue<size_t> qDescription;
+    for (const std::string& node : upstreamNodes)
+    {
+        for (const size_t idx : graph.at(node).descriptions)
+        {
+            if (descriptions[idx].unresolvedUpstreamCnt == 0)
+            {
+                qDescription.push(idx);
+                // fmt::println("Node: {}", node);
+            }
+        }
+    }
+
+    const auto& result = graph.at(TARGET).pt;
+
+    if (!result)
+    {
+        throw std::runtime_error("SHOVEL could not be calculated");
+    }
+
+    return *result;
 }
 
 // Point SolvePartTwo(std::istream& input)
