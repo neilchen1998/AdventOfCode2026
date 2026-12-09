@@ -60,14 +60,14 @@ struct fmt::formatter<Point> : fmt::formatter<std::string>
     }
 };
 
-struct PointInstruction
+struct AbsolutePointRule
 {
     std::string node;
     int32_t x;
     int32_t y;
 };
 
-struct RelativeInstruction
+struct RelativePointRule
 {
     std::string node;
     std::string ref;
@@ -75,52 +75,52 @@ struct RelativeInstruction
     int32_t dy;
 };
 
-struct BetweenInstruction
+struct MidPointRule
 {
     std::string node;
     std::string ref1;
     std::string ref2;
 };
 
-auto format_as(const BetweenInstruction& op)
+auto format_as(const MidPointRule& op)
 {
     return fmt::format("{} is between {} and {}", op.node, op.ref1, op.ref2);
 }
 
-using InstructionSet = std::variant<PointInstruction, RelativeInstruction, BetweenInstruction>;
+using PlacementRule = std::variant<AbsolutePointRule, RelativePointRule, MidPointRule>;
 
-auto format_instruction(const InstructionSet& instruction)
+auto format_rule(const PlacementRule& rule)
 {
     // clang-format off
-    return std::visit([](auto&& instruction)
+    return std::visit([](auto&& rule)
     {
-        using T = std::decay_t<decltype(instruction)>;
+        using T = std::decay_t<decltype(rule)>;
 
-        if constexpr (std::is_same_v<T, PointInstruction>)
+        if constexpr (std::is_same_v<T, AbsolutePointRule>)
         {
-            return fmt::format("{} is at {},{}", instruction.node, instruction.x, instruction.y);
+            return fmt::format("{} is at {},{}", rule.node, rule.x, rule.y);
         }
-        else if constexpr (std::is_same_v<T, RelativeInstruction>)
+        else if constexpr (std::is_same_v<T, RelativePointRule>)
         {
             // NOTE: {:+} always shows the sign of a number
-            return fmt::format("{} is {:+}, {:+} from {}", instruction.node, instruction.dx, instruction.dy, instruction.ref);
+            return fmt::format("{} is {:+}, {:+} from {}", rule.node, rule.dx, rule.dy, rule.ref);
         }
-        else if constexpr (std::is_same_v<T, BetweenInstruction>)
+        else if constexpr (std::is_same_v<T, MidPointRule>)
         {
-            return fmt::format("{} is between {} and {}", instruction.node, instruction.ref1, instruction.ref2);
+            return fmt::format("{} is between {} and {}", rule.node, rule.ref1, rule.ref2);
         }
         else
         {
             // We have exhausted all the types
             static_assert(false, "non-exhaustive visitor!");
         }
-    }, instruction);
+    }, rule);
     // clang-format on
 }
 
-std::vector<InstructionSet> GetInstructions(std::istream& input)
+std::vector<PlacementRule> ParseRules(std::istream& input)
 {
-    std::vector<InstructionSet> ret;
+    std::vector<PlacementRule> ret;
 
     // ABC is at 10606,13707
     const std::regex absoluteRegex(R"((\w+) is at (-?\d+),(-?\d+))");
@@ -141,19 +141,19 @@ std::vector<InstructionSet> GetInstructions(std::istream& input)
 
         if (std::regex_match(line, match, absoluteRegex))
         {
-            PointInstruction op {match[1].str(), std::stoi(match[2]), std::stoi(match[3])};
+            AbsolutePointRule op {match[1].str(), std::stoi(match[2]), std::stoi(match[3])};
             ret.push_back(op);
             // fmt::println("{}", op);
         }
         else if (std::regex_match(line, match, relativeRegex))
         {
-            RelativeInstruction op {match[1].str(), match[4].str(), std::stoi(match[2]), std::stoi(match[3])};
+            RelativePointRule op {match[1].str(), match[4].str(), std::stoi(match[2]), std::stoi(match[3])};
             ret.push_back(op);
             // fmt::println("{}", op);
         }
         else if (std::regex_match(line, match, betweenRegex))
         {
-            BetweenInstruction op {match[1].str(), match[2].str(), match[3].str()};
+            MidPointRule op {match[1].str(), match[2].str(), match[3].str()};
             ret.push_back(op);
             // fmt::println("{}", op);
         }
@@ -167,17 +167,17 @@ std::vector<InstructionSet> GetInstructions(std::istream& input)
     return ret;
 }
 
-struct Description
+struct RuleState
 {
-    const InstructionSet* instruction = nullptr;
+    const PlacementRule* rule = nullptr;
     size_t unresolvedUpstreamCnt = 0;
     bool visited = false;
 };
 
-struct Node
+struct PointNode
 {
-    ///@brief The IDs of descriptions that define this node
-    std::vector<size_t> descriptions;
+    ///@brief The IDs of ruleStates that define this node
+    std::vector<size_t> ruleStates;
 
     ///@brief The IDs of nodes that are dependent on this node
     std::vector<size_t> downstreams;
@@ -189,39 +189,34 @@ struct Node
 Point SolvePartOne(std::istream& input)
 {
     constexpr std::string TARGET {"SHOVEL"};
-    std::vector<InstructionSet> instructions = GetInstructions(input);
+    std::vector<PlacementRule> rules = ParseRules(input);
 
-    // We need to use fmt::join since we are using std::views::take() to slice up std::vector<InstructionSet>
-    // fmt::println("Print first five instructions: \n{}", fmt::join(instructions | std::views::transform(format_instruction) | std::views::take(5),
-    // "\n"));
+    // We need to use fmt::join since we are using std::views::take() to slice up std::vector<PlacementRule>
+    // fmt::println("Print first five rules: \n{}", fmt::join(rules | std::views::transform(format_rule) | std::views::take(5), "\n"));
 
-    // Process all the instructions to generate a graph and a vector of descriptions
-    std::unordered_map<std::string, Node> graph;
-    std::vector<Description> descriptions;
+    // Process all the rules to generate a graph and a vector of RuleStates
+    std::unordered_map<std::string, PointNode> graph;
+    std::vector<RuleState> ruleStates;
 
-    for (const auto& instr : instructions)
+    for (const auto& rule : rules)
     {
-        std::visit(
-            [&](const auto& arg) {
-                // Insert the node name to the graph
-                auto [it, inserted] = graph.try_emplace(arg.node);
-                if (!inserted)
-                {
-                    return;
-                }
+        // clang-format off
+        std::visit([&](const auto& arg)
+        {
+            // Insert the node name to the graph
+            auto [it, _] = graph.try_emplace(arg.node);
 
-                const size_t idx = descriptions.size();
-                it->second.descriptions.push_back(idx);
-                descriptions.emplace_back(&instr);
-            },
-            instr);
+            const size_t idx = ruleStates.size();
+            it->second.ruleStates.push_back(idx);
+            ruleStates.emplace_back(&rule);
+        }, rule);
+        // clang-format on
     }
 
     // Gather all upstream nodes that can help us find the target
     std::unordered_set<std::string> upstreamNodes;
     std::queue<std::string> q;
-    q.emplace(TARGET); // q.push(TARGET) does NOT work since TARGET is of type std::string_view
-
+    q.push(TARGET);
     while (!q.empty())
     {
         std::string cur = std::move(q.front());
@@ -239,9 +234,9 @@ Point SolvePartOne(std::istream& input)
             throw std::runtime_error("Undefined location: " + cur);
         }
 
-        // Process all the descriptions that this node carries
+        // Process all the ruleStates that this node carries
         // add the nodes that mentions the current node to the queue
-        for (const size_t idx : it->second.descriptions)
+        for (const size_t idx : it->second.ruleStates)
         {
             // clang-format off
             std::visit(
@@ -249,18 +244,18 @@ Point SolvePartOne(std::istream& input)
             {
                 using T = std::decay_t<decltype(instr)>;
 
-                // We only care about RelativeInstruction & BetweenInstruction
-                // since PointInstruction is trivial
-                if constexpr (std::is_same_v<T, RelativeInstruction>)
+                // We only care about RelativePointRule & MidPointRule
+                // since AbsolutePointRule is trivial
+                if constexpr (std::is_same_v<T, RelativePointRule>)
                 {
                     q.push(instr.ref);
                 }
-                else if constexpr (std::is_same_v<T, BetweenInstruction>)
+                else if constexpr (std::is_same_v<T, MidPointRule>)
                 {
                     q.push(instr.ref1);
                     q.push(instr.ref2);
                 }
-            }, *descriptions[idx].instruction);
+            }, *ruleStates[idx].rule);
             // clang-format on
         }
     }
@@ -268,10 +263,10 @@ Point SolvePartOne(std::istream& input)
     // Build the relationship map from all the upstream nodes
     for (const std::string& node : upstreamNodes)
     {
-        for (const size_t idx : graph.at(node).descriptions)
+        for (const size_t idx : graph.at(node).ruleStates)
         {
             auto add_dependency = [&](const std::string& dep) mutable {
-                ++descriptions[idx].unresolvedUpstreamCnt;
+                ++ruleStates[idx].unresolvedUpstreamCnt;
 
                 graph.at(dep).downstreams.push_back(idx);
             };
@@ -282,44 +277,46 @@ Point SolvePartOne(std::istream& input)
             {
                 using T = std::decay_t<decltype(instr)>;
 
-                // We only care about RelativeInstruction & BetweenInstruction
-                // since PointInstruction is trivial
-                if constexpr (std::is_same_v<T, RelativeInstruction>)
+                // We only care about RelativePointRule & MidPointRule
+                // since AbsolutePointRule is trivial
+                if constexpr (std::is_same_v<T, RelativePointRule>)
                 {
                     add_dependency(instr.ref);
                 }
-                else if constexpr (std::is_same_v<T, BetweenInstruction>)
+                else if constexpr (std::is_same_v<T, MidPointRule>)
                 {
                     add_dependency(instr.ref1);
                     add_dependency(instr.ref2);
                 }
-            }, *descriptions[idx].instruction);
+            }, *ruleStates[idx].rule);
             // clang-format on
         }
     }
 
+    // fmt::println("Upstream nodes of SHOVEL: {}", upstreamNodes);
+
     // Topological sort (Kahn's algorithm)
     // Use a queue to store the IDs of nodes to visit
     // Explore nodes without no resolved upstream nodes
-    std::queue<size_t> qDescription;
+    std::queue<size_t> qReadyToExplore;
     for (const std::string& node : upstreamNodes)
     {
-        for (const size_t idx : graph.at(node).descriptions)
+        for (const size_t idx : graph.at(node).ruleStates)
         {
-            if (descriptions[idx].unresolvedUpstreamCnt == 0)
+            if (ruleStates[idx].unresolvedUpstreamCnt == 0)
             {
-                qDescription.push(idx);
-                // fmt::println("Node: {}", node);
+                qReadyToExplore.push(idx);
+                // fmt::println("PointNode: {}", node);
             }
         }
     }
 
-    while (!qDescription.empty())
+    while (!qReadyToExplore.empty())
     {
-        const size_t descriptionIdx = qDescription.front();
-        qDescription.pop();
+        const size_t descriptionIdx = qReadyToExplore.front();
+        qReadyToExplore.pop();
 
-        Description* curDescriptionPtr = &descriptions[descriptionIdx];
+        RuleState* curDescriptionPtr = &ruleStates[descriptionIdx];
 
         if (curDescriptionPtr->visited)
         {
@@ -333,17 +330,17 @@ Point SolvePartOne(std::istream& input)
         {
             using T = std::decay_t<decltype(instr)>;
 
-            if constexpr (std::is_same_v<T, PointInstruction>)
+            if constexpr (std::is_same_v<T, AbsolutePointRule>)
             {
                 return { instr.x, instr.y };
             }
-            else if constexpr (std::is_same_v<T, RelativeInstruction>)
+            else if constexpr (std::is_same_v<T, RelativePointRule>)
             {
                 const Point& ref = *graph.at(instr.ref).pt;
 
                 return {ref.x + instr.dx, ref.y + instr.dy};
             }
-            else if constexpr (std::is_same_v<T, BetweenInstruction>)
+            else if constexpr (std::is_same_v<T, MidPointRule>)
             {
                 const Point& ref1 = *graph.at(instr.ref1).pt;
                 const Point& ref2 = *graph.at(instr.ref2).pt;
@@ -352,19 +349,19 @@ Point SolvePartOne(std::istream& input)
             }
             else
             {
-                static_assert(std::is_same_v<T, void>, "Unhandled instruction type");
+                static_assert(std::is_same_v<T, void>, "Unhandled rule type");
             }
-        }, *curDescriptionPtr->instruction);
+        }, *curDescriptionPtr->rule);
         // clang-format on
 
-        // Find the destination node of what this instruction takes us to
+        // Find the destination node of what this rule takes us to
         const std::string& destinationNodeName =
-            std::visit([](const auto& instr) -> const std::string& { return instr.node; }, *curDescriptionPtr->instruction);
+            std::visit([](const auto& target) -> const std::string& { return target.node; }, *curDescriptionPtr->rule);
 
         // Check if the node from the graph has been solved already
         // if not, then update it
-        // if so, then check if the current instruction yields the same result as the previous one does
-        Node& node = graph.at(destinationNodeName);
+        // if so, then check if the current rule yields the same result as the previous one does
+        PointNode& node = graph.at(destinationNodeName);
         if (!node.pt)
         {
             node.pt = result;
@@ -377,12 +374,12 @@ Point SolvePartOne(std::istream& input)
         // Loop through all the downstream nodes of the destination node
         for (const size_t downstreamIdx : node.downstreams)
         {
-            --descriptions[downstreamIdx].unresolvedUpstreamCnt;
+            --ruleStates[downstreamIdx].unresolvedUpstreamCnt;
 
             // Only add to the queue for exploration when there is no unresolved nodes anymore
-            if (descriptions[downstreamIdx].unresolvedUpstreamCnt == 0)
+            if (ruleStates[downstreamIdx].unresolvedUpstreamCnt == 0)
             {
-                qDescription.push(downstreamIdx);
+                qReadyToExplore.push(downstreamIdx);
             }
         }
     }
@@ -396,11 +393,6 @@ Point SolvePartOne(std::istream& input)
 
     return *result;
 }
-
-// Point SolvePartTwo(std::istream& input)
-// {
-//
-// }
 
 int main()
 {
@@ -419,7 +411,7 @@ int main()
     std::istringstream testCase(JoinLines(testInputs));
 
     {
-        TEST_EQ(SolvePartOne(testCase), (Point {12, 22}), "Part One Test case #{}", 1);
+        TEST_EQ(SolvePartOne(testCase), (Point {10185, 13797}), "Part One Test case #{}", 1);
 
         fmt::println("Ans one: {}", SolvePartOne(file));
     }
@@ -429,15 +421,6 @@ int main()
 
     testCase.clear();  // clears EOF state
     testCase.seekg(0); // returns to start of file
-
-    //     {
-    //         const std::array<Point, 3> testKnowns {{{11, 20}, {10, 22}, {12, 20}}};
-    //         // TEST_EQ(SolvePartTwo(testCase, testKnowns, 7), (Point {12, 22}), "Part Two Test case #{}", 1);
-    //
-    //         const std::array<Point, 3> knowns {{{47, 30}, {29, 59}, {56, 35}}};
-    //
-    //         fmt::println("Ans two: {}", SolvePartTwo(file, knowns));
-    //     }
 
     return 0;
 }
