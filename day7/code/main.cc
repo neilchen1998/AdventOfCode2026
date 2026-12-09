@@ -122,15 +122,15 @@ std::vector<InstructionSet> GetInstructions(std::istream& input)
     std::vector<InstructionSet> ret;
 
     // ABC is at 10606,13707
-    std::regex absoluteRegex(R"((\w+) is at (-?\d+),(-?\d+))");
+    const std::regex absoluteRegex(R"((\w+) is at (-?\d+),(-?\d+))");
 
     // BCD is +17,-161 from ABC
     // BCD is -17,+161 from ABC
-    std::regex relativeRegex(R"((\w+) is ([+-]?\d+),([+-]?\d+) from (\w+))");
+    const std::regex relativeRegex(R"((\w+) is ([+-]?\d+),([+-]?\d+) from (\w+))");
 
     // SHOVEL is between FGH and CDE
     // XYZ is between FGH and CDE
-    std::regex betweenRegex(R"((\w+) is between (\w+) and (\w+))");
+    const std::regex betweenRegex(R"((\w+) is between (\w+) and (\w+))");
 
     std::string line;
 
@@ -138,19 +138,19 @@ std::vector<InstructionSet> GetInstructions(std::istream& input)
     {
         std::smatch match;
 
-        if (std::regex_search(line, match, absoluteRegex))
+        if (std::regex_match(line, match, absoluteRegex))
         {
             PointInstruction op {match[1].str(), std::stoi(match[2]), std::stoi(match[3])};
             ret.push_back(op);
             // fmt::println("{}", op);
         }
-        else if (std::regex_search(line, match, relativeRegex))
+        else if (std::regex_match(line, match, relativeRegex))
         {
             RelativeInstruction op {match[1].str(), match[4].str(), std::stoi(match[2]), std::stoi(match[3])};
             ret.push_back(op);
             // fmt::println("{}", op);
         }
-        else if (std::regex_search(line, match, betweenRegex))
+        else if (std::regex_match(line, match, betweenRegex))
         {
             BetweenInstruction op {match[1].str(), match[2].str(), match[3].str()};
             ret.push_back(op);
@@ -158,9 +158,9 @@ std::vector<InstructionSet> GetInstructions(std::istream& input)
         }
     }
 
-    if (!input.eof())
+    if (input.bad())
     {
-        throw std::runtime_error("Invalid input format");
+        throw std::runtime_error("An I/O error occurred while reading the file.");
     }
 
     return ret;
