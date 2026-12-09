@@ -170,7 +170,7 @@ std::vector<InstructionSet> GetInstructions(std::istream& input)
 struct Description
 {
     const InstructionSet* instruction = nullptr;
-    size_t unresolvedUpstreamCnt = std::numeric_limits<std::size_t>::max();
+    size_t unresolvedUpstreamCnt = 0;
     bool visited = false;
 };
 
@@ -310,6 +310,79 @@ Point SolvePartOne(std::istream& input)
             {
                 qDescription.push(idx);
                 // fmt::println("Node: {}", node);
+            }
+        }
+    }
+
+    while (!qDescription.empty())
+    {
+        const size_t descriptionIdx = qDescription.front();
+        qDescription.pop();
+
+        Description* curDescriptionPtr = &descriptions[descriptionIdx];
+
+        if (curDescriptionPtr->visited)
+        {
+            continue;
+        }
+
+        curDescriptionPtr->visited = true;
+
+        // clang-format off
+        const Point result = std::visit([&](const auto& instr) -> Point
+        {
+            using T = std::decay_t<decltype(instr)>;
+
+            if constexpr (std::is_same_v<T, PointInstruction>)
+            {
+                return { instr.x, instr.y };
+            }
+            else if constexpr (std::is_same_v<T, RelativeInstruction>)
+            {
+                const Point& ref = *graph.at(instr.ref).pt;
+
+                return {ref.x + instr.dx, ref.y + instr.dy};
+            }
+            else if constexpr (std::is_same_v<T, BetweenInstruction>)
+            {
+                const Point& ref1 = *graph.at(instr.ref1).pt;
+                const Point& ref2 = *graph.at(instr.ref2).pt;
+
+                return {static_cast<int32_t>(0.5 * (ref1.x + ref2.x)), static_cast<int32_t>(0.5 * (ref1.y + ref2.y))};
+            }
+            else
+            {
+                static_assert(std::is_same_v<T, void>, "Unhandled instruction type");
+            }
+        }, *curDescriptionPtr->instruction);
+        // clang-format on
+
+        // Find the destination node of what this instruction takes us to
+        const std::string& destinationNodeName =
+            std::visit([](const auto& instr) -> const std::string& { return instr.node; }, *curDescriptionPtr->instruction);
+
+        // Check if the node from the graph has been solved already
+        // if not, then update it
+        // if so, then check if the current instruction yields the same result as the previous one does
+        Node& node = graph.at(destinationNodeName);
+        if (!node.pt)
+        {
+            node.pt = result;
+        }
+        else if (*node.pt != result)
+        {
+            throw std::runtime_error(fmt::format("Conflicting coordinates for {}: {} vs {}", destinationNodeName, *node.pt, result));
+        }
+
+        // Loop through all the downstream nodes of the destination node
+        for (const size_t downstreamIdx : node.downstreams)
+        {
+            --descriptions[downstreamIdx].unresolvedUpstreamCnt;
+
+            // Only add to the queue for exploration when there is no unresolved nodes anymore
+            if (descriptions[downstreamIdx].unresolvedUpstreamCnt == 0)
+            {
+                qDescription.push(downstreamIdx);
             }
         }
     }
