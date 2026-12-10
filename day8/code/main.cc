@@ -85,12 +85,10 @@ std::string SolvePartOne(std::istream& input)
 
     // fmt::println("Seed: {}\tStart: {}\tLength: {}", info.seed, info.start, info.length);
 
-    std::string cur {};
-
-    cur += info.seed;
+    std::string cur {info.seed};
 
     size_t i = 1;
-    while (cur.length() < info.start + info.length)
+    while (cur.length() < (info.start + info.length))
     {
         std::string next = cur.substr(i - 1, i);
 
@@ -108,12 +106,12 @@ std::string SolvePartOne(std::istream& input)
 
 int main()
 {
-    const std::filesystem::path input_path = "day8/input/day08.txt";
-    std::ifstream file {input_path};
+    const std::filesystem::path filePath = "day8/input/day08.txt";
+    std::ifstream file {filePath};
 
     if (!file)
     {
-        fmt::println(stderr, "Error: Could not open '{}'\n", input_path.string());
+        fmt::println(stderr, "Error: Could not open '{}'\n", filePath.string());
         return 1;
     }
 
