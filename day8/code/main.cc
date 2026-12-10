@@ -101,7 +101,7 @@ std::string SolvePartOne(std::istream& input)
         ++i;
     }
 
-    std::string ret = cur.substr(info.start - 1, info.length);  // the input is 1-based
+    std::string ret = cur.substr(info.start - 1, info.length); // the input is 1-based
 
     return ret;
 }
@@ -122,7 +122,7 @@ int main()
     std::istringstream testCase(JoinLines(testInputs));
 
     {
-                TEST_EQ(SolvePartOne(testCase), ("dceacbed"), "Part One Test case #{}", 1);
+        TEST_EQ(SolvePartOne(testCase), ("dceacbed"), "Part One Test case #{}", 1);
 
         fmt::println("Ans one: {}", SolvePartOne(file));
     }
