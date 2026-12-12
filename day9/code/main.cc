@@ -33,11 +33,7 @@
 #include "common/io/io.hpp"
 #include "common/test/test.hpp"
 #include "part1.hpp"
-
-uint64_t SolvePartTwo(std::istream& input)
-{
-    return {};
-}
+#include "part2.hpp"
 
 int main()
 {
@@ -80,11 +76,11 @@ int main()
     testCase.clear();  // clears EOF state
     testCase.seekg(0); // returns to start of file
 
-    //     {
-    //         TEST_EQ(SolvePartTwo(testCase), 2663193, "Part two test case #{}", 1);
-    //
-    //         fmt::println("Ans two: {}", SolvePartTwo(file));
-    //     }
+    {
+        TEST_EQ(SolvePartTwo(testCase), 2663193, "Part two test case #{}", 1);
+
+        fmt::println("Ans two: {}", SolvePartTwo(file));
+    }
 
     return 0;
 }
