@@ -1,6 +1,10 @@
 CXX = clang++
 AR = ar
-CXXFLAGS = -std=c++20 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -I.
+CXXFLAGS = -std=c++23 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -I.
+
+# CaDiCaL
+CADICAL_PREFIX = $(shell brew --prefix cadical)
+CADICAL_FLAGS = -I$(CADICAL_PREFIX)/include -L$(CADICAL_PREFIX)/lib  -lcadical
 
 # Eigen
 EIGEN_PREFIX = $(shell brew --prefix eigen)
@@ -29,12 +33,14 @@ playground/build/common/%.o: common/%.cc
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(FMT_FLAGS) $(EIGEN_FLAGS) -c $< -o $@
 
+TARGET_SRCS = $(wildcard $(target)/code/*.cc)
+
 build: $(COMMON_LIB)
 ifeq ($(strip $(target)),)
 	$(error Usage: make -f playground/makefile build target=<dir>)
 endif
 	@mkdir -p $(BUILD_DIR)
-	@$(CXX) $(CXXFLAGS) $(EIGEN_FLAGS) $(FMT_FLAGS) $(target)/code/main.cc $(COMMON_LIB) -o $(APP)
+	@$(CXX) $(CXXFLAGS) $(CADICAL_FLAGS) $(EIGEN_FLAGS) $(FMT_FLAGS) $(TARGET_SRCS) $(COMMON_LIB) -o $(APP)
 
 run: build
 	./$(APP)
