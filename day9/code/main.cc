@@ -64,11 +64,11 @@ int main()
 
     std::istringstream testCase(JoinLines(testInputs));
 
-    //     {
-    //         TEST_EQ(SolvePartOne(testCase), 1853455, "Part one test case #{}", 1);
-    //
-    //         fmt::println("Ans one: {}", SolvePartOne(file));
-    //     }
+        {
+            TEST_EQ(SolvePartOne(testCase), 1853455, "Part one test case #{}", 1);
+
+            fmt::println("Ans one: {}", SolvePartOne(file));
+        }
 
     file.clear();  // clears EOF state
     file.seekg(0); // returns to start of file
