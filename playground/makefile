@@ -1,6 +1,6 @@
 CXX = clang++
 AR = ar
-CXXFLAGS = -std=c++23 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -I.
+CXXFLAGS = -std=c++23 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Wno-dollar-in-identifier-extension -I.
 
 # CaDiCaL
 CADICAL_PREFIX = $(shell brew --prefix cadical)
