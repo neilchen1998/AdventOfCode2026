@@ -49,11 +49,11 @@ int main()
         return 1;
     }
 
-    //     {
-    //         TEST_EQ(SolvePartOne(exampleFile), 48384, "Part one test case #{}", 1);
-    //
-    //         fmt::println("Ans one: {}", SolvePartOne(file));
-    //     }
+    {
+        TEST_EQ(SolvePartOne(exampleFile), 48384, "Part one test case #{}", 1);
+
+        fmt::println("Ans one: {}", SolvePartOne(file));
+    }
 
     file.clear();  // clears EOF state
     file.seekg(0); // returns to start of file
