@@ -6,6 +6,10 @@ CXXFLAGS = -std=c++23 -O2 -Wall -Wextra -Wpedantic -fsanitize=address,undefined 
 CADICAL_PREFIX = $(shell brew --prefix cadical)
 CADICAL_FLAGS = -I$(CADICAL_PREFIX)/include -L$(CADICAL_PREFIX)/lib  -lcadical
 
+# dlib
+DLIB_PREFIX = $(shell brew --prefix dlib)
+DLIB_FLAGS = -I$(DLIB_PREFIX)/include -L$(DLIB_PREFIX)/lib  -ldlib
+
 # Eigen
 EIGEN_PREFIX = $(shell brew --prefix eigen)
 EIGEN_FLAGS = -I$(EIGEN_PREFIX)/include/eigen3
@@ -40,7 +44,7 @@ ifeq ($(strip $(target)),)
 	$(error Usage: make -f playground/makefile build target=<dir>)
 endif
 	@mkdir -p $(BUILD_DIR)
-	@$(CXX) $(CXXFLAGS) $(CADICAL_FLAGS) $(EIGEN_FLAGS) $(FMT_FLAGS) $(TARGET_SRCS) $(COMMON_LIB) -o $(APP)
+	@$(CXX) $(CXXFLAGS) $(CADICAL_FLAGS) $(DLIB_FLAGS) $(EIGEN_FLAGS) $(FMT_FLAGS) $(TARGET_SRCS) $(COMMON_LIB) -o $(APP)
 
 run: build
 	./$(APP)
