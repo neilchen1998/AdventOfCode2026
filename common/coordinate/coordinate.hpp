@@ -6,6 +6,9 @@
 #include <fmt/ranges.h>
 #include <string_view>
 #include <utility>
+#include <vector>
+
+using GridMap = std::vector<std::string>;
 
 struct Point
 {
@@ -56,3 +59,5 @@ constexpr std::array<std::pair<int, int>, 4> dirOffsets = {{
     {1, 0},  // Down
     {0, 1},  // Right
 }};
+
+uint32_t FindShortestPath(const GridMap& map, const Point& start, const Point& goal);
