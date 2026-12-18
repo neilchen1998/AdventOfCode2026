@@ -1,16 +1,17 @@
 #include "coordinate.hpp"
+#include <cstdint>
 
-uint32_t FindShortestPath(const GridMap& map, const Point& start, const Point& goal)
+uint64_t FindShortestPath(const GridMap& map, const Point& start, const Point& goal)
 {
     const size_t R = map.size();
     const size_t C = map.front().length();
 
-    uint32_t ret = std::numeric_limits<uint32_t>::max();
+    uint64_t ret = std::numeric_limits<uint64_t>::max();
 
     std::vector<std::vector<bool>> visited(R, std::vector<bool>(C, false));
     std::vector<Point> cur {start};
 
-    auto dfs = [&](auto& self, Point cur, uint32_t curStepCnt) {
+    auto dfs = [&](auto& self, Point cur, uint64_t curStepCnt) {
         if (curStepCnt >= ret)
         {
             return;

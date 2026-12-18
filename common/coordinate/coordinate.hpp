@@ -80,4 +80,4 @@ constexpr std::array<std::pair<int, int>, 4> dirOffsets = {{
     {0, 1},  // Right
 }};
 
-uint32_t FindShortestPath(const GridMap& map, const Point& start, const Point& goal);
+uint64_t FindShortestPath(const GridMap& map, const Point& start, const Point& goal);

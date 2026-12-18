@@ -27,100 +27,45 @@
 
 namespace
 {
-uint64_t bfsGridMulti(const std::vector<std::string>& grid, const std::vector<Point>& starts, const std::vector<Point>& goals)
-{
-    if (grid.empty() || grid[0].empty() || starts.empty() || goals.empty())
-    {
-        return INF;
-    }
-
-    int rows = static_cast<int>(grid.size());
-    int cols = static_cast<int>(grid[0].size());
-
-    std::vector<std::vector<bool>> isGoal(rows, std::vector<bool>(cols, false));
-    for (auto [gr, gc] : goals)
-    {
-        if (gr >= 0 && gr < rows && gc >= 0 && gc < cols)
-        {
-            isGoal[gr][gc] = true;
-        }
-    }
-
-    std::vector<std::vector<uint64_t>> dist(rows, std::vector<uint64_t>(cols, INF));
-    std::queue<Point> q;
-
-    for (auto [sr, sc] : starts)
-    {
-        if (sr >= 0 && sr < rows && sc >= 0 && sc < cols && grid[sr][sc] == '.' && dist[sr][sc] == INF)
-        {
-            dist[sr][sc] = 0;
-            q.push({sr, sc});
-        }
-    }
-
-    constexpr int dr[4] = {-1, 1, 0, 0};
-    constexpr int dc[4] = {0, 0, -1, 1};
-
-    while (!q.empty())
-    {
-        auto [r, c] = q.front();
-        q.pop();
-
-        if (isGoal[r][c])
-        {
-            return dist[r][c];
-        }
-
-        for (int d = 0; d < 4; ++d)
-        {
-            int nr = r + dr[d];
-            int nc = c + dc[d];
-            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] == '.' && dist[nr][nc] == INF)
-            {
-                dist[nr][nc] = dist[r][c] + 1;
-                q.push({nr, nc});
-            }
-        }
-    }
-
-    return INF;
-}
-
-/// @brief Finds all open ('.') grid cells along the outer edge selected
+/// @brief Finds the door position along the selected edge
 ///
-/// @param grid Two-dimensional character grid where '.' denotes an open cell.
-/// @param port Edge selector passed to `edgeCells`.
-/// @return std::vector<Point> Coordinates of matching open edge cells.
-std::vector<Point> edgeOpenCells(const std::vector<std::string>& grid, int port)
+/// @param map The maze
+/// @param edge Edge selector (Top = 0, Bottom = 1, Left = 2, Right = 3)
+/// @return Coordinates of the door
+Point FindDoor(const GridMap& map, int edge)
 {
-    std::vector<Point> cells;
-    if (grid.empty() || grid[0].empty())
+    const size_t midRow = map.size() / 2;
+    const size_t midCol = map.front().length() / 2;
+
+    const size_t lastRow = map.size() - 1;
+    const size_t lastCol = map.front().length() - 1;
+
+    switch (edge)
     {
-        return cells;
-    }
-    int rows = static_cast<int>(grid.size());
-    int cols = static_cast<int>(grid[0].size());
-    for (auto [r, c] : edgeCells(port, rows, cols))
-    {
-        if (grid[r][c] == '.')
-        {
-            cells.emplace_back(r, c);
-        }
+    case 0:
+        return {0, midCol};
+
+    case 1:
+        return {lastRow, midCol};
+
+    case 2:
+        return {midRow, 0};
+
+    case 3:
+        return {midRow, lastCol};
     }
 
-    return cells;
-}
+    throw std::invalid_argument("Unknown pipe symbol");
+};
 
 DoorMatrix ComputeMundaneDoorCosts(const std::vector<std::string>& mundane)
 {
     DoorMatrix costs {};
     for (size_t i = 0; i < NUM_PORTS; ++i)
     {
-        std::vector<Point> starts = edgeOpenCells(mundane, i);
         for (size_t j = 0; j < NUM_PORTS; ++j)
         {
-            std::vector<Point> goals = edgeOpenCells(mundane, j);
-            costs[i][j] = bfsGridMulti(mundane, starts, goals);
+            costs[i][j] = FindShortestPath(mundane, FindDoor(mundane, i), FindDoor(mundane, j));
         }
     }
     return costs;
@@ -173,6 +118,7 @@ std::vector<Point> edgeCells(int port, int rows, int cols)
             cells.emplace_back(r, cols - 1);
         }
     }
+
     return cells;
 }
 
