@@ -27,7 +27,7 @@ int main()
     {
         TEST_EQ(SolvePartOne(exampleFile), 19472200, "Part one test case #{}", 1);
 
-        // fmt::println("Ans one: {}", SolvePartOne(file));
+        fmt::println("Ans one: {}", SolvePartOne(file));
     }
 
     file.clear();  // clears EOF state

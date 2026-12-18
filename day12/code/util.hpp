@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <queue>
@@ -9,28 +10,45 @@
 
 #include "common/coordinate/coordinate.hpp"
 
-using Weights = std::unordered_map<char, uint16_t>;
+constexpr uint64_t INF = std::numeric_limits<uint64_t>::max() / 4;
 
-struct RoomEntry
+enum class Port : int
 {
+    Top = 0,
+    Bottom = 1,
+    Left = 2,
+    Right = 3,
+    Count
+};
+
+constexpr size_t NUM_PORTS = static_cast<size_t>(Port::Count);
+
+using DoorMatrix = std::array<std::array<uint64_t, NUM_PORTS>, NUM_PORTS>;
+
+struct Room
+{
+    char symbol = '\0';
+    int id = -1;
     std::vector<std::string> recursive;
     std::vector<std::string> mundane;
-    Weights w;
+    DoorMatrix baseCost {};
 };
 
-using RoomMap = std::unordered_map<char, RoomEntry>;
-
-struct DijkstraNode
+struct SolverContext
 {
-    uint32_t cost;
-    Point pos;
-
-    bool operator>(const DijkstraNode& other) const noexcept
-    {
-        return cost > other.cost;
-    }
+    std::vector<Room> rooms;
+    std::unordered_map<char, int> symToId;
+    int rootId = -1;
 };
 
-using OpenSet = std::priority_queue<DijkstraNode, std::vector<DijkstraNode>, std::greater<DijkstraNode>>;
+std::vector<Point> edgeCells(int port, int rows, int cols);
 
-RoomMap ParseRoomBlueprints(std::istream& input);
+///@brief  Parses room definitions from an input stream and returns the populated solver context.
+///
+/// Each room must contain both a recursive grid and a mundane grid; the room marked
+/// 'T' is used as the root.
+///
+/// @param input The input stream
+/// @return A struct of type SolverContext that holds all the rooms
+/// @throw std::runtime_error if a room is incomplete or no root room is present
+SolverContext ParseRoom(std::istream& input);

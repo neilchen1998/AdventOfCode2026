@@ -1,192 +1,147 @@
 #include "part1.hpp"
 
+#include <algorithm>
 #include <array>
-#include <cstdarg>
-#include <cstddef>
+#include <cctype>
 #include <cstdint>
-#include <fmt/core.h>
-#include <fmt/ranges.h>
-#include <regex>
+#include <iostream>
+#include <limits>
+#include <queue>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
-#include "common/coordinate/coordinate.hpp"
 #include "util.hpp"
 
-std::array<char, 6> dirSymbols {'-', '|', 'J', 'L', '7', 'F'};
-
-auto start_end_pos = [](char symbol, const GridMap& map) -> std::pair<Point, Point> {
-    const size_t midRow = map.size() / 2;
-    const size_t midCol = map.front().length() / 2;
-
-    const size_t lastRow = map.size() - 1;
-    const size_t lastCol = map.front().length() - 1;
-
-    switch (symbol)
-    {
-    case '-':
-        return {{midRow, 0}, {midRow, lastCol}};
-
-    case '|':
-        return {{0, midCol}, {lastRow, midCol}};
-
-    case 'J':
-        return {{0, midCol}, {midRow, 0}};
-
-    case 'L':
-        return {{0, midCol}, {midRow, lastCol}};
-
-    case '7':
-        return {{lastRow, midCol}, {midRow, 0}};
-
-    case 'F':
-        return {{lastRow, midCol}, {midRow, lastCol}};
-    }
-
-    throw std::invalid_argument("Unknown pipe symbol");
-};
-
-Weights CalculateSixWeights(const GridMap& map)
+DoorMatrix expandRoomOneLevel(const SolverContext& ctx, int roomId, const std::vector<DoorMatrix>& prevLevelCosts)
 {
-    Weights ret {};
+    const Room& room = ctx.rooms[roomId];
+    int rows = static_cast<int>(room.recursive.size());
+    int cols = static_cast<int>(room.recursive[0].size());
 
-    for (size_t i = 0; i < dirSymbols.size(); ++i)
+    int numStates = rows * cols * NUM_PORTS;
+    auto stateIdx = [cols](int r, int c, int port) noexcept { return (r * cols + c) * NUM_PORTS + port; };
+
+    struct Node
     {
-        char dirSymbol = dirSymbols[i];
-        auto [start, goal] = start_end_pos(dirSymbol, map);
-
-        uint32_t weight = FindShortestPath(map, start, goal);
-
-        // fmt::println("Weight ({}) {} => {}: {}", dirSymbol, start, goal, weight);
-
-        ret.insert({dirSymbol, weight});
-    }
-
-    return ret;
-}
-
-uint32_t FindShortestPathInMap(const GridMap& map, const RoomMap& rooms, const Point& start, const Point& goal)
-{
-    constexpr uint32_t INF = std::numeric_limits<uint32_t>::max();
-
-    if (map.empty() || map.front().empty())
-    {
-        return INF;
-    }
-
-    const size_t R = map.size();
-    const size_t C = map.front().size();
-
-    auto inBounds = [R, C](size_t x, size_t y) -> bool { return x < C && y < R; };
-
-    auto isWalkable = [&map](const Point& p) -> bool { return map[p.row][p.col] == '.'; };
-
-    if (!inBounds(start.col, start.row) || !inBounds(goal.col, goal.row) || !isWalkable(start) || !isWalkable(goal))
-    {
-        return INF;
-    }
-
-    if (start == goal)
-    {
-        return 0;
-    }
-
-    std::priority_queue<DijkstraNode, std::vector<DijkstraNode>, std::greater<DijkstraNode>> open;
-    std::unordered_map<Point, uint32_t, PointHash> bestCost;
-
-    bestCost[start] = 0;
-    open.push({0, start});
-
-    // '-', '|', 'J', 'L', '7', 'F'
-    constexpr int dx[8] = {0, -1, 0, 1, -1, 1, -1, 1};
-    constexpr int dy[8] = {-1, 0, 1, 0, -1, -1, 1, 1};
-
-    while (!open.empty())
-    {
-        const DijkstraNode cur = open.top();
-        open.pop();
-
-        auto curIt = bestCost.find(cur.pos);
-        if (curIt == bestCost.end() || curIt->second != cur.cost)
+        uint64_t cost;
+        int state;
+        bool operator>(const Node& other) const noexcept
         {
-            continue;
+            return cost > other.cost;
+        }
+    };
+
+    constexpr int dr[4] = {-1, 1, 0, 0};
+    constexpr int dc[4] = {0, 0, -1, 1};
+
+    auto runFromEntryPort = [&](int startInPort) -> std::array<uint64_t, NUM_PORTS> {
+        std::array<uint64_t, NUM_PORTS> outDists {};
+        outDists.fill(INF);
+
+        std::vector<uint64_t> dist(numStates, INF);
+        std::priority_queue<Node, std::vector<Node>, std::greater<Node>> pq;
+
+        for (auto [sr, sc] : edgeCells(startInPort, rows, cols))
+        {
+            int sIdx = stateIdx(sr, sc, startInPort);
+            if (dist[sIdx] > 0)
+            {
+                dist[sIdx] = 0;
+                pq.push({0, sIdx});
+            }
         }
 
-        if (cur.pos == goal)
+        while (!pq.empty())
         {
-            return cur.cost;
-        }
+            auto [curCost, st] = pq.top();
+            pq.pop();
 
-        for (int i = 0; i < 8; ++i)
-        {
-            const size_t nx = static_cast<size_t>(static_cast<ptrdiff_t>(cur.pos.col) + dx[i]);
-            const size_t ny = static_cast<size_t>(static_cast<ptrdiff_t>(cur.pos.row) + dy[i]);
-
-            if (!inBounds(nx, ny))
+            if (curCost != dist[st])
             {
                 continue;
             }
 
-            const Point next {nx, ny};
-            if (!isWalkable(next))
+            int enterP = st % NUM_PORTS;
+            int cell = st / NUM_PORTS;
+            int r = cell / cols;
+            int c = cell % cols;
+
+            char sym = room.recursive[r][c];
+            auto symIt = ctx.symToId.find(sym);
+            if (symIt == ctx.symToId.end())
             {
                 continue;
             }
+            const DoorMatrix& subCosts = prevLevelCosts[symIt->second];
 
-            // Optional: block diagonal corner-cutting when both adjacent cardinal cells are blocked
-            if (dx[i] != 0 && dy[i] != 0)
+            for (int exitP = 0; exitP < NUM_PORTS; ++exitP)
             {
-                const Point adj1 {nx, cur.pos.row};
-                const Point adj2 {cur.pos.col, ny};
-                if (!isWalkable(adj1) && !isWalkable(adj2))
+                uint64_t w = subCosts[enterP][exitP];
+                if (w >= INF || curCost > INF - w)
                 {
                     continue;
                 }
+                uint64_t afterRoom = curCost + w;
+
+                if ((exitP == 0 && r == 0) || (exitP == 1 && r == rows - 1) || (exitP == 2 && c == 0) || (exitP == 3 && c == cols - 1))
+                {
+                    outDists[exitP] = std::min(outDists[exitP], afterRoom);
+                }
+
+                int nr = r + dr[exitP];
+                int nc = c + dc[exitP];
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && afterRoom < INF - 1)
+                {
+                    int nextEnterP = oppositePort(exitP);
+                    int nextState = stateIdx(nr, nc, nextEnterP);
+                    uint64_t nextCost = afterRoom + 1;
+                    if (nextCost < dist[nextState])
+                    {
+                        dist[nextState] = nextCost;
+                        pq.push({nextCost, nextState});
+                    }
+                }
             }
-
-            // Get the neighbour map name
-            const char nextName = map[next.row][next.col];
-            const char curDirSymbol = dirSymbols[i];
-
-
-            const uint32_t stepCost = rooms.at(nextName).w.at(curDirSymbol) + 1;
-            if (cur.cost > INF - stepCost)
-            {
-                continue;
-            }
-            const uint32_t nextCost = cur.cost + stepCost;
-
-            auto nextIt = bestCost.find(next);
-            if (nextIt != bestCost.end() && nextIt->second <= nextCost)
-            {
-                continue;
-            }
-
-            bestCost[next] = nextCost;
-            open.push({nextCost, next});
         }
-    }
 
-    return INF;
+        return outDists;
+    };
+
+    DoorMatrix result {};
+    for (int inP = 0; inP < NUM_PORTS; ++inP)
+    {
+        result[inP] = runFromEntryPort(inP);
+    }
+    return result;
 }
 
-Weights CalculateSixWeightsMap(const GridMap& map)
+uint64_t SolveFewestStepsWithExpansions(std::istream& input, int recursiveExpansions)
 {
-    Weights ret {};
+    SolverContext ctx = ParseRoom(input);
+
+    std::vector<DoorMatrix> levelCosts(ctx.rooms.size());
+    for (const auto& r : ctx.rooms)
+    {
+        levelCosts[r.id] = r.baseCost;
+    }
+
+    for (int step = 0; step < recursiveExpansions; ++step)
+    {
+        std::vector<DoorMatrix> nextCosts(ctx.rooms.size());
+        for (const auto& r : ctx.rooms)
+        {
+            nextCosts[r.id] = expandRoomOneLevel(ctx, r.id, levelCosts);
+        }
+        levelCosts = std::move(nextCosts);
+    }
+
+    return levelCosts[ctx.rootId][2][3];
 }
 
 uint64_t SolvePartOne(std::istream& input)
 {
-    uint64_t ret = 0;
-
-    RoomMap rooms = ParseRoomBlueprints(input);
-
-    for (auto& [name, room] : rooms)
-    {
-        room.w = CalculateSixWeights(room.mundane);
-
-        // fmt::println("Room {}: {}", name, room.mundane);
-    }
-
-    return ret;
+    return SolveFewestStepsWithExpansions(input, 9);
 }
