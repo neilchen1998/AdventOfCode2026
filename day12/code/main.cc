@@ -8,7 +8,6 @@
 #include "common/io/io.hpp"
 #include "common/test/test.hpp"
 #include "part1.hpp"
-// #include "part2.hpp"
 
 int main()
 {
@@ -29,18 +28,6 @@ int main()
 
         fmt::println("Ans one: {}", SolvePartOne(file));
     }
-
-    file.clear();  // clears EOF state
-    file.seekg(0); // returns to start of file
-
-    exampleFile.clear();  // clears EOF state
-    exampleFile.seekg(0); // returns to start of file
-
-    //     {
-    //         TEST_EQ(SolvePartTwo(exampleFile), 40, "Part two test case #{}", 2);
-    //
-    //         fmt::println("Ans two: {}", SolvePartTwo(file));
-    //     }
 
     return 0;
 }
