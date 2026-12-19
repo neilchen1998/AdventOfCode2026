@@ -7,117 +7,171 @@
 #include <iostream>
 #include <limits>
 #include <queue>
-#include <stdexcept>
-#include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "util.hpp"
 
-DoorMatrix expandRoomOneLevel(const SolverContext& ctx, int roomId, const std::vector<DoorMatrix>& prevLevelCosts)
+namespace
 {
-    const Room& room = ctx.rooms[roomId];
-    int rows = static_cast<int>(room.recursive.size());
-    int cols = static_cast<int>(room.recursive[0].size());
+/// @brief Finds the opposite edge of the map
+///
+/// (Top = 0, Bottom = 1, Left = 2, Right = 3)
+/// @param edge The input edge
+/// @return The opposite edge
+constexpr Edge FindOppositeEdge(Edge edge) noexcept
+{
+    switch (edge)
+    {
+    case Edge::Top:
+        return Edge::Bottom;
+    case Edge::Bottom:
+        return Edge::Top;
+    case Edge::Left:
+        return Edge::Right;
+    case Edge::Right:
+        return Edge::Left;
+    default:
+        return Edge::Count;
+    }
+}
+} // namespace
 
-    int numStates = rows * cols * NUM_PORTS;
-    auto stateIdx = [cols](int r, int c, int port) noexcept { return (r * cols + c) * NUM_PORTS + port; };
+///@brief Computes the minimum costs of traveling between every pair of room boundaries
+///
+///@param ctx Solver context containing room definitions and symbol mappings
+///@param roomID ID of the room to expand
+///@param prevLevelCosts ID of the room to expand
+///@return A door cost matrix where ret[entry][exit] represents the minimum cost of entering the room through entry and leaving through exit
+DoorMatrix ExpandRoomOneLevel(const SolverContext& ctx, int roomID, const std::vector<DoorMatrix>& prevLevelCosts)
+{
+    const Room& room = ctx.rooms[roomID];
+    const int R = room.recursive.size();
+    const int C = room.recursive.front().size();
+
+    const int NUM_OF_STATES = R * C * NUM_OF_EDGES;
+
+    // A lambda function that encodes the current state to its state ID
+    auto encode_state = [C](int row, int col, int edge) noexcept -> int16_t { return (row * C + col) * NUM_OF_EDGES + edge; };
+
+    // A lambda function that decodes the state ID to its state
+    auto decode_state = [C](int16_t curState) noexcept -> std::tuple<int, int, int> {
+        div_t result = std::div(curState, NUM_OF_EDGES);
+        int entry = result.rem;
+        int r = result.quot / C;
+        int c = result.quot % C;
+
+        return std::tuple {r, c, entry};
+    };
 
     struct Node
     {
         uint64_t cost;
-        int state;
-        bool operator>(const Node& other) const noexcept
-        {
-            return cost > other.cost;
-        }
+        int stateID;
+
+        auto operator<=>(const Node&) const = default;
     };
 
     constexpr int dr[4] = {-1, 1, 0, 0};
     constexpr int dc[4] = {0, 0, -1, 1};
 
-    auto runFromEntryPort = [&](int startInPort) -> std::array<uint64_t, NUM_PORTS> {
-        std::array<uint64_t, NUM_PORTS> outDists {};
-        outDists.fill(INF);
+    auto RunFromEntry = [&](int start) -> DoorCosts {
+        DoorCosts ret {};
+        ret.fill(INF);
 
-        std::vector<uint64_t> dist(numStates, INF);
+        std::vector<uint64_t> costs(NUM_OF_STATES, INF);
         std::priority_queue<Node, std::vector<Node>, std::greater<Node>> pq;
 
-        for (auto [sr, sc] : edgeCells(startInPort, rows, cols))
+        for (auto [sr, sc] : GetBoundaryCells(static_cast<Edge>(start), R, C))
         {
-            int sIdx = stateIdx(sr, sc, startInPort);
-            if (dist[sIdx] > 0)
+            int sIdx = encode_state(sr, sc, start);
+            if (costs[sIdx] > 0)
             {
-                dist[sIdx] = 0;
+                costs[sIdx] = 0;
                 pq.push({0, sIdx});
             }
         }
 
+        // Use Dijsktra algorithm to find the lowest cost for every door pairs
         while (!pq.empty())
         {
-            auto [curCost, st] = pq.top();
+            auto [curCost, curState] = pq.top();
             pq.pop();
 
-            if (curCost != dist[st])
+            if (curCost != costs[curState])
             {
                 continue;
             }
 
-            int enterP = st % NUM_PORTS;
-            int cell = st / NUM_PORTS;
-            int r = cell / cols;
-            int c = cell % cols;
+            auto [row, col, entry] = decode_state(curState);
 
-            char sym = room.recursive[r][c];
-            auto symIt = ctx.symToId.find(sym);
-            if (symIt == ctx.symToId.end())
+            char symbol = room.recursive[row][col];
+            auto it = ctx.symbolToID.find(symbol);
+            if (it == ctx.symbolToID.end())
             {
                 continue;
             }
-            const DoorMatrix& subCosts = prevLevelCosts[symIt->second];
+            const DoorMatrix& subCosts = prevLevelCosts[it->second];
 
-            for (int exitP = 0; exitP < NUM_PORTS; ++exitP)
+            for (int exit = 0; exit < NUM_OF_EDGES; ++exit)
             {
-                uint64_t w = subCosts[enterP][exitP];
+                uint64_t w = subCosts[entry][exit];
+
+                // Check if we can lower the cost
                 if (w >= INF || curCost > INF - w)
                 {
                     continue;
                 }
-                uint64_t afterRoom = curCost + w;
 
-                if ((exitP == 0 && r == 0) || (exitP == 1 && r == rows - 1) || (exitP == 2 && c == 0) || (exitP == 3 && c == cols - 1))
+                uint64_t nextRoomCost = curCost + w;
+
+                // We only update the return cost if and only if we reach to the exit at the desired edge
+                if ((exit == std::to_underlying(Edge::Top) && row == 0) || (exit == std::to_underlying(Edge::Bottom) && row == R - 1) ||
+                    (exit == std::to_underlying(Edge::Left) && col == 0) || (exit == std::to_underlying(Edge::Right) && col == C - 1))
                 {
-                    outDists[exitP] = std::min(outDists[exitP], afterRoom);
+                    ret[exit] = std::min(ret[exit], nextRoomCost);
+                    continue;
                 }
 
-                int nr = r + dr[exitP];
-                int nc = c + dc[exitP];
-                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && afterRoom < INF - 1)
+                // Keep exploring the map
+                int nextRow = row + dr[exit];
+                int nextCol = col + dc[exit];
+                uint64_t nextCost = nextRoomCost + 1;
+                if (nextRow < 0 || nextRow >= R || nextCol < 0 || nextCol >= C || nextCost >= INF)
                 {
-                    int nextEnterP = oppositePort(exitP);
-                    int nextState = stateIdx(nr, nc, nextEnterP);
-                    uint64_t nextCost = afterRoom + 1;
-                    if (nextCost < dist[nextState])
-                    {
-                        dist[nextState] = nextCost;
-                        pq.push({nextCost, nextState});
-                    }
+                    continue;
+                }
+
+                int nextEntry = static_cast<int>(FindOppositeEdge(static_cast<Edge>(exit)));
+                int nextState = encode_state(nextRow, nextCol, nextEntry);
+                if (nextCost < costs[nextState])
+                {
+                    costs[nextState] = nextCost;
+                    pq.push({nextCost, nextState});
                 }
             }
         }
 
-        return outDists;
+        return ret;
     };
 
-    DoorMatrix result {};
-    for (int inP = 0; inP < NUM_PORTS; ++inP)
+    DoorMatrix ret {};
+    for (int i = 0; i < NUM_OF_EDGES; ++i)
     {
-        result[inP] = runFromEntryPort(inP);
+        ret[i] = RunFromEntry(i);
     }
-    return result;
+
+    return ret;
 }
 
+///@brief Computes the minimum number of steps required to traverse
+/// the recursively expanded main room  from its left edge to right edge.
+///
+///@param input Input stream containing the room definitions
+///@param recursiveExpansions Number of recursive expansion levels to perform
+///@return Minimum traversal cost from the left edge to the right edge of the fully expanded root room
 uint64_t SolveFewestStepsWithExpansions(std::istream& input, int recursiveExpansions)
 {
     SolverContext ctx = ParseRoom(input);
@@ -133,12 +187,12 @@ uint64_t SolveFewestStepsWithExpansions(std::istream& input, int recursiveExpans
         std::vector<DoorMatrix> nextCosts(ctx.rooms.size());
         for (const auto& r : ctx.rooms)
         {
-            nextCosts[r.id] = expandRoomOneLevel(ctx, r.id, levelCosts);
+            nextCosts[r.id] = ExpandRoomOneLevel(ctx, r.id, levelCosts);
         }
         levelCosts = std::move(nextCosts);
     }
 
-    return levelCosts[ctx.rootId][2][3];
+    return levelCosts[ctx.rootID][std::to_underlying(Edge::Left)][std::to_underlying(Edge::Right)];
 }
 
 uint64_t SolvePartOne(std::istream& input)

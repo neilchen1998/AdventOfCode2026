@@ -12,7 +12,7 @@
 
 constexpr uint64_t INF = std::numeric_limits<uint64_t>::max() / 4;
 
-enum class Port : int
+enum class Edge : int
 {
     Top = 0,
     Bottom = 1,
@@ -21,9 +21,10 @@ enum class Port : int
     Count
 };
 
-constexpr size_t NUM_PORTS = static_cast<size_t>(Port::Count);
+constexpr size_t NUM_OF_EDGES = static_cast<size_t>(Edge::Count);
 
-using DoorMatrix = std::array<std::array<uint64_t, NUM_PORTS>, NUM_PORTS>;
+using DoorCosts = std::array<uint64_t, NUM_OF_EDGES>;
+using DoorMatrix = std::array<DoorCosts, NUM_OF_EDGES>;
 
 struct Room
 {
@@ -36,12 +37,17 @@ struct Room
 
 struct SolverContext
 {
+    ///@brief A vector of all rooms
     std::vector<Room> rooms;
-    std::unordered_map<char, int> symToId;
-    int rootId = -1;
+
+    ///@brief A mapping from each symbol to its corresponding unique room ID
+    std::unordered_map<char, int> symbolToID;
+
+    ///@brief The ID of the main start map
+    int rootID = -1;
 };
 
-std::vector<Point> edgeCells(int port, int rows, int cols);
+std::vector<Point> GetBoundaryCells(Edge edge, int rows, int cols);
 
 ///@brief  Parses room definitions from an input stream and returns the populated solver context.
 ///

@@ -58,12 +58,16 @@ Point FindDoor(const GridMap& map, int edge)
     throw std::invalid_argument("Unknown pipe symbol");
 };
 
-DoorMatrix ComputeMundaneDoorCosts(const std::vector<std::string>& mundane)
+///@brief Computes the shortest path distances between every pair of doors in the mundane map
+///
+///@param mundane The mundane map
+///@return A matrix of costs of every pair of doors
+DoorMatrix ComputeDoorToDoorCost(const std::vector<std::string>& mundane)
 {
     DoorMatrix costs {};
-    for (size_t i = 0; i < NUM_PORTS; ++i)
+    for (size_t i = 0; i < NUM_OF_EDGES; ++i)
     {
-        for (size_t j = 0; j < NUM_PORTS; ++j)
+        for (size_t j = 0; j < NUM_OF_EDGES; ++j)
         {
             costs[i][j] = FindShortestPath(mundane, FindDoor(mundane, i), FindDoor(mundane, j));
         }
@@ -83,40 +87,62 @@ bool IsMundaneSection(const std::string& line)
 }
 } // namespace
 
-std::vector<Point> edgeCells(int port, int rows, int cols)
+std::vector<Point> GetBoundaryCells(Edge edge, int rows, int cols)
 {
     std::vector<Point> cells;
-    if (port == 0)
+
+    if (rows <= 0 || cols <= 0)
+    {
+        return cells;
+    }
+
+    switch (edge)
+    {
+    case Edge::Top:
     {
         cells.reserve(cols);
         for (int c = 0; c < cols; ++c)
         {
             cells.emplace_back(0, c);
         }
+        break;
     }
-    else if (port == 1)
+
+    case Edge::Bottom:
     {
         cells.reserve(cols);
         for (int c = 0; c < cols; ++c)
         {
             cells.emplace_back(rows - 1, c);
         }
+        break;
     }
-    else if (port == 2)
+
+    case Edge::Left:
     {
         cells.reserve(rows);
         for (int r = 0; r < rows; ++r)
         {
             cells.emplace_back(r, 0);
         }
+        break;
     }
-    else if (port == 3)
+
+    case Edge::Right:
     {
         cells.reserve(rows);
         for (int r = 0; r < rows; ++r)
         {
             cells.emplace_back(r, cols - 1);
         }
+        break;
+    }
+
+    case Edge::Count:
+    {
+        // Sentinel value; no boundary cells.
+        break;
+    }
     }
 
     return cells;
@@ -146,11 +172,11 @@ SolverContext ParseRoom(std::istream& input)
 
         int id = static_cast<int>(ctx.rooms.size());
         cur.id = id;
-        cur.baseCost = ComputeMundaneDoorCosts(cur.mundane);
-        ctx.symToId[cur.symbol] = id;
+        cur.baseCost = ComputeDoorToDoorCost(cur.mundane);
+        ctx.symbolToID[cur.symbol] = id;
         if (cur.symbol == 'T')
         {
-            ctx.rootId = id;
+            ctx.rootID = id;
         }
         ctx.rooms.push_back(std::move(cur));
 
@@ -195,7 +221,7 @@ SolverContext ParseRoom(std::istream& input)
     flush_room();
 
     // Make sure we find the start map
-    if (ctx.rootId == -1)
+    if (ctx.rootID == -1)
     {
         throw std::runtime_error("Room 'T' not found");
     }
